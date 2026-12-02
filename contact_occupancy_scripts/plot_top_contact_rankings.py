@@ -11,6 +11,9 @@ from matplotlib.patches import Patch
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from nav1_condition_paths import channel_root, results_root as condition_results_root
+
 try:
     from .combined_contact_heatmap import RING_RESIDUES, _format_channel_name
 except ImportError:
@@ -25,9 +28,7 @@ except ImportError:
 
 RESULTS_ROOT = Path("results")
 DATA_ROOT = Path("src")
-CHANNELS = sorted(
-    path.name for path in RESULTS_ROOT.glob("nav1-*") if path.is_dir()
-)
+CHANNELS = sorted(path.name for path in RESULTS_ROOT.glob("nav1-*") if path.is_dir())
 TOP_N = 8
 TOP_CSV_N = 30
 TITLE_FONT_SIZE = 16
@@ -75,7 +76,7 @@ def _one_letter_label(resname: str, resid: int) -> str:
 
 def _load_contact_probability_tables(channel: str) -> list[tuple[str, pd.DataFrame]]:
     """Load all per-trial contact probability tables for a channel."""
-    folder = DATA_ROOT / channel / "contact_occupancies"
+    folder = channel_root(DATA_ROOT, channel) / "contact_occupancies"
     csv_files = sorted(folder.glob("contact_probability_*.csv"))
     if not csv_files:
         raise FileNotFoundError(f"No contact probability CSVs found in {folder}")
@@ -118,7 +119,7 @@ def _build_summary(channel: str) -> pd.DataFrame:
 def export_top_contacts_per_trial(channel: str) -> list[Path]:
     """Export top contact occupancy residues (top-30) for each trial as CSV."""
     trial_tables = _load_contact_probability_tables(channel)
-    output_dir = RESULTS_ROOT / channel / "rankings"
+    output_dir = condition_results_root(RESULTS_ROOT, channel) / "rankings"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     exported_paths: list[Path] = []
@@ -164,7 +165,7 @@ def export_average_contact_ranking(channel: str) -> Path:
         _classify_residue(channel, int(resid)) for resid in summary["ResID"]
     ]
 
-    output_dir = RESULTS_ROOT / channel / "rankings"
+    output_dir = condition_results_root(RESULTS_ROOT, channel) / "rankings"
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / "average_contact_occupancy_ranking.csv"
     summary.loc[
@@ -311,7 +312,7 @@ def plot_top_contacts(channel: str) -> Path:
         columnspacing=0.8,
     )
 
-    output_dir = RESULTS_ROOT / channel / "rankings"
+    output_dir = condition_results_root(RESULTS_ROOT, channel) / "rankings"
     output_dir.mkdir(parents=True, exist_ok=True)
     output_path = output_dir / "top8_contact_probability_mean_std.png"
     fig.tight_layout(rect=(0.01, 0.08, 0.83, 0.98), pad=0.02)

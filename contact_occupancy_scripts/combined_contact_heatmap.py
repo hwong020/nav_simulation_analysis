@@ -8,6 +8,10 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from nav1_condition_paths import channel_root
+
 CHANNELS = [f"nav1-{idx}" for idx in range(1, 10)]
 DATA_ROOT = Path("src")
 OUTPUT_PATH = Path("results/contact_occupancy_all_channels.png")
@@ -109,7 +113,7 @@ def load_contact_probabilities(folder: Path) -> tuple[list[str], np.ndarray, np.
 
 def load_channel_average(channel: str) -> tuple[np.ndarray, np.ndarray]:
     """Load and average contact probabilities for a channel."""
-    data_folder = DATA_ROOT / channel / "contact_occupancies"
+    data_folder = channel_root(DATA_ROOT, channel) / "contact_occupancies"
     _, matrix, residues = load_contact_probabilities(data_folder)
     averaged = matrix.mean(axis=0) if matrix.size else np.array([])
     return averaged, residues

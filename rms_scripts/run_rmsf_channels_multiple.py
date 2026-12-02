@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from nav1_condition_paths import channel_root, results_root as condition_results_root
 
 
 FIGURE_SIZE = (5, 4.5)
@@ -273,17 +277,18 @@ def set_domain_boundary_ticks(ax: plt.Axes, channel_key: str, segments: list[dic
 
 def plot_channel(channel_dir: Path, output_dir: Path) -> None:
     """Create discrete top-8 RMSF plot (trial points + mean±SD) for one channel."""
+    channel_key = "nav1-1" if channel_dir.name in {"efield_both", "efield_10ttx_only", "no_efield_both"} else channel_dir.name
     residues, trial_values = collect_trials(channel_dir / "rmsf_multiple_lig")
-    channel_name = channel_dir.name.replace("nav1-", "Nav1.")
-    top_res = TOP8_CONTACT_RESIDUES.get(channel_dir.name)
+    channel_name = channel_key.replace("nav1-", "Nav1.")
+    top_res = TOP8_CONTACT_RESIDUES.get(channel_key)
     if not top_res:
-        raise ValueError(f"No top-8 residue mapping provided for {channel_dir.name}")
+        raise ValueError(f"No top-8 residue mapping provided for {channel_key}")
 
     residue_to_idx = {int(res): i for i, res in enumerate(residues)}
     chosen = [res for res in top_res if res in residue_to_idx]
     chosen = sorted(chosen)
     if not chosen:
-        raise ValueError(f"None of top-8 residues found in RMSF axis for {channel_dir.name}")
+        raise ValueError(f"None of top-8 residues found in RMSF axis for {channel_key}")
 
     if AUTO_FIG_WIDTH:
         fig_width = max(FIGURE_SIZE[0], len(chosen) * AUTO_FIG_WIDTH_PER_RESIDUE + AUTO_FIG_WIDTH_PADDING)
@@ -297,16 +302,16 @@ def plot_channel(channel_dir: Path, output_dir: Path) -> None:
         values = trial_values[:, idx]
         mean_val = float(np.mean(values))
         std_val = float(np.std(values, ddof=1)) if len(values) > 1 else 0.0
-        domain = domain_for_residue(channel_dir.name, resid)
+        domain = domain_for_residue(channel_key, resid)
         color = DOMAIN_POINT_COLORS.get(domain, DOMAIN_POINT_COLORS["Other"])
 
         ax.scatter(np.full_like(values, x[i], dtype=float), values, s=30, color=color, alpha=0.45, edgecolors="none", zorder=2)
         ax.errorbar(x[i], mean_val, yerr=std_val, fmt="o", color=color, ecolor=color, elinewidth=1.8, capsize=4, markersize=5, zorder=3)
 
     ax.set_xlim(-0.6 * RESIDUE_X_SPACING, (len(chosen) - 0.4) * RESIDUE_X_SPACING)
-    ax.set_ylim(0, CHANNEL_YMAX.get(channel_dir.name, 15.0))
+    ax.set_ylim(0, CHANNEL_YMAX.get(channel_key, 15.0))
     ax.set_xticks(x)
-    label_map = _label_map_for_channel(channel_dir.name)
+    label_map = _label_map_for_channel(channel_key)
     ax.set_xticklabels(
         [label_map.get(r, str(r)) for r in chosen],
         fontsize=X_TICK_LABEL_FONT_SIZE,
@@ -318,7 +323,7 @@ def plot_channel(channel_dir: Path, output_dir: Path) -> None:
     from matplotlib.patches import Patch
     present_domains = []
     for resid in chosen:
-        d = domain_for_residue(channel_dir.name, resid)
+        d = domain_for_residue(channel_key, resid)
         if d not in present_domains:
             present_domains.append(d)
     handles = [Patch(facecolor=DOMAIN_POINT_COLORS[d], edgecolor="none", label=d) for d in present_domains]
@@ -337,7 +342,7 @@ def plot_channel(channel_dir: Path, output_dir: Path) -> None:
 
     output_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(
-        output_dir / f"rmsf_{channel_dir.name}_multiple_lig_mean_sd.png",
+        output_dir / f"rmsf_{channel_key}_multiple_lig_mean_sd.png",
         dpi=300,
         bbox_inches="tight",
         pad_inches=0.01,
@@ -350,21 +355,22 @@ def main() -> None:
     src_root = Path("src")
     results_root = Path("results")
 
-    for channel_dir in sorted(src_root.glob("nav1-*")):
-        if channel_dir.name in SKIP_FLOODING_CHANNELS:
-            print(f"Skipping {channel_dir.name}: flooding RMSF excluded")
+    for channel_path in sorted(src_root.glob("nav1-*")):
+        channel_dir = channel_root(src_root, channel_path.name)
+        if channel_path.name in SKIP_FLOODING_CHANNELS:
+            print(f"Skipping {channel_path.name}: flooding RMSF excluded")
             continue
 
         rmsf_dir = channel_dir / "rmsf_multiple_lig"
         if not rmsf_dir.exists():
-            print(f"Skipping {channel_dir.name}: no rmsf_multiple_lig directory")
+            print(f"Skipping {channel_path.name}: no rmsf_multiple_lig directory")
             continue
 
         try:
-            plot_channel(channel_dir, results_root / channel_dir.name / "graphs")
-            print(f"Generated RMSF plot for {channel_dir.name}")
+            plot_channel(channel_dir, condition_results_root(results_root, channel_path.name) / "graphs")
+            print(f"Generated RMSF plot for {channel_path.name}")
         except (FileNotFoundError, ValueError) as exc:
-            print(f"Skipping {channel_dir.name}: {exc}")
+            print(f"Skipping {channel_path.name}: {exc}")
 
 
 if __name__ == "__main__":

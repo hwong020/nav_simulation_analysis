@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from nav1_condition_paths import channel_root, results_root as condition_results_root
 
 
 FIGURE_SIZE = (7.2, 5.0)
@@ -140,7 +144,8 @@ def mean_and_std_for_residues(
 
 def plot_channel(channel_dir: Path, single_ligand_dir: Path, condition: str, output_dir: Path) -> None:
     """Create one grouped Flooding vs Single Ligand RMSF chart per condition."""
-    include_flooding = channel_dir.name not in CHANNELS_WITHOUT_FLOODING
+    channel_key = "nav1-1" if channel_dir.name in {"efield_both", "efield_10ttx_only", "no_efield_both"} else channel_dir.name
+    include_flooding = channel_key not in CHANNELS_WITHOUT_FLOODING
     flooding_residues = None
     flooding_trial_values = None
     if include_flooding:
@@ -150,14 +155,14 @@ def plot_channel(channel_dir: Path, single_ligand_dir: Path, condition: str, out
     if include_flooding and not np.array_equal(flooding_residues, single_ligand_residues):
         raise ValueError(f"Residue axis mismatch between flooding/single ligand RMSF data for {channel_dir.name}")
 
-    top_res = TOP8_CONTACT_RESIDUES.get(channel_dir.name)
+    top_res = TOP8_CONTACT_RESIDUES.get(channel_key)
     if not top_res:
-        raise ValueError(f"No top-8 residue mapping provided for {channel_dir.name}")
+        raise ValueError(f"No top-8 residue mapping provided for {channel_key}")
 
     residue_to_idx = {int(res): i for i, res in enumerate(single_ligand_residues)}
     chosen = sorted(res for res in top_res if res in residue_to_idx)
     if not chosen:
-        raise ValueError(f"None of top-8 residues found in RMSF axis for {channel_dir.name}")
+        raise ValueError(f"None of top-8 residues found in RMSF axis for {channel_key}")
 
     single_ligand_means, single_ligand_stds = mean_and_std_for_residues(
         single_ligand_residues,
@@ -204,7 +209,7 @@ def plot_channel(channel_dir: Path, single_ligand_dir: Path, condition: str, out
         zorder=3,
     )
 
-    label_map = _label_map_for_channel(channel_dir.name)
+    label_map = _label_map_for_channel(channel_key)
     ax.set_xticks(x)
     ax.set_xticklabels(
         [label_map.get(r, str(r)) for r in chosen],
@@ -216,7 +221,7 @@ def plot_channel(channel_dir: Path, single_ligand_dir: Path, condition: str, out
     ax.set_xlim(x[0] - 0.75, x[-1] + 0.75)
     ax.set_ylim(0, Y_AXIS_MAX)
 
-    channel_name = channel_dir.name.replace("nav1-", "Nav1.")
+    channel_name = channel_key.replace("nav1-", "Nav1.")
     title_suffix = "Flooding (First 500 ns) vs Single Ligand" if include_flooding else "Single Ligand"
     title_suffix += f" ({condition.replace('_', ' ')})"
     ax.set_title(f"{channel_name}: {title_suffix}", fontsize=TITLE_FONT_SIZE, pad=10)
@@ -232,7 +237,7 @@ def plot_channel(channel_dir: Path, single_ligand_dir: Path, condition: str, out
 
     output_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(
-        output_dir / f"rmsf_{channel_dir.name}_{condition}_flooding_vs_single_ligand_bar_mean_sd.png",
+        output_dir / f"rmsf_{channel_key}_{condition}_flooding_vs_single_ligand_bar_mean_sd.png",
         dpi=300,
         bbox_inches="tight",
         pad_inches=0.01,
@@ -246,12 +251,13 @@ def main() -> None:
     results_root = Path("results")
 
     for channel_key in sorted(TOP8_CONTACT_RESIDUES):
-        channel_dir = src_root / channel_key
+        channel_dir = channel_root(src_root, channel_key)
         if not channel_dir.exists():
             print(f"Skipping {channel_key}: no channel directory")
             continue
-        single_dirs = [(condition, channel_dir / f"rmsf_single_lig_{condition}") for condition in ("efield", "no_efield")]
-        if not any(path.is_dir() for _, path in single_dirs):
+        if channel_key == "nav1-1":
+            single_dirs = [("efield_both", channel_dir / "rmsf_single_lig")]
+        else:
             legacy_dir = channel_dir / "rmsf_single_lig"
             single_dirs = [("legacy", legacy_dir)] if legacy_dir.is_dir() else []
         if not single_dirs:
@@ -263,7 +269,7 @@ def main() -> None:
                 print(f"Skipping {channel_key} ({condition}): no rmsf_multiple_lig directory")
                 continue
             try:
-                plot_channel(channel_dir, single_ligand_dir, condition, results_root / channel_key / "graphs")
+                plot_channel(channel_dir, single_ligand_dir, condition, condition_results_root(results_root, channel_key) / "graphs")
                 print(f"Generated combined {condition} RMSF bar plot for {channel_key}")
             except (FileNotFoundError, ValueError) as exc:
                 print(f"Skipping {channel_key} ({condition}): {exc}")

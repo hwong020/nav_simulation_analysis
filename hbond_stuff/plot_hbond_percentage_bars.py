@@ -11,9 +11,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 import re
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from nav1_condition_paths import channel_root, results_root as condition_results_root
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -112,6 +116,7 @@ def calculate_trial_percentages(hbond_counts: np.ndarray) -> dict[int, float]:
 def calculate_hbond_stats(channel_dir: Path) -> HbondStats:
     """Calculate mean and standard deviation frame percentages for one channel."""
 
+    channel_key = "nav1-1" if channel_dir.name in {"efield_both", "efield_10ttx_only", "no_efield_both"} else channel_dir.name
     hbond_dir = channel_dir / "hbonds"
     trial_paths = tuple(sorted(hbond_dir.glob("hb_num_ps_*.xvg")))
     if not trial_paths:
@@ -130,7 +135,7 @@ def calculate_hbond_stats(channel_dir: Path) -> HbondStats:
     }
 
     return HbondStats(
-        label=_label_from_channel(channel_dir.name),
+        label=_label_from_channel(channel_key),
         source_paths=trial_paths,
         averages=averages,
         std_devs=std_devs,
@@ -185,7 +190,9 @@ def plot_individual(stats: HbondStats) -> Path:
     ax.set_axisbelow(True)
 
     fig.tight_layout()
-    output_path = SCRIPT_DIR / f"hbond_percentage_avg_std_{stats.label}.png"
+    output_root = condition_results_root(PROJECT_ROOT / "results", "nav1-1") / "graphs" if stats.label == "1-1" else SCRIPT_DIR
+    output_root.mkdir(parents=True, exist_ok=True)
+    output_path = output_root / f"hbond_percentage_avg_std_{stats.label}.png"
     fig.savefig(output_path, dpi=DPI, bbox_inches="tight")
     plt.close(fig)
     return output_path
@@ -196,7 +203,7 @@ def main() -> None:
 
     all_stats: list[HbondStats] = []
     for channel in TARGET_CHANNELS:
-        channel_dir = SRC_ROOT / channel
+        channel_dir = channel_root(SRC_ROOT, channel)
         try:
             all_stats.append(calculate_hbond_stats(channel_dir))
         except (FileNotFoundError, ValueError) as exc:

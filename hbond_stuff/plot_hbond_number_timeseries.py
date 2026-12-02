@@ -8,9 +8,13 @@ under ``results/<channel>/graphs``.
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from nav1_condition_paths import channel_root, results_root as condition_results_root
 
 
 FIGURE_SIZE = (3.8, 3.0)
@@ -82,6 +86,7 @@ def style_axes(ax: plt.Axes, y_axis_label: str) -> None:
 
 def plot_channel(channel_dir: Path, output_dir: Path) -> Path:
     """Plot raw H-bond traces for one channel."""
+    channel_key = "nav1-1" if channel_dir.name in {"efield_both", "efield_10ttx_only", "no_efield_both"} else channel_dir.name
     hbond_dir = channel_dir / "hbonds"
     trial_paths = sorted(hbond_dir.glob("hb_num_ps_*.xvg"))
     if not trial_paths:
@@ -95,7 +100,7 @@ def plot_channel(channel_dir: Path, output_dir: Path) -> Path:
 
         ax.plot(time_ns, hbond_number, color=color, alpha=RAW_ALPHA, linewidth=RAW_LINE_WIDTH)
 
-    channel_name = channel_dir.name.replace("nav1-", "Nav1.")
+    channel_name = channel_key.replace("nav1-", "Nav1.")
 
     ax.set_xlim(0, 1000)
     ax.set_xticks([0, 250, 500, 750, 1000])
@@ -103,12 +108,12 @@ def plot_channel(channel_dir: Path, output_dir: Path) -> Path:
     ax.set_ylim(0, HBOND_Y_MAX)
     ax.set_yticks(HBOND_Y_TICKS)
 
-    style_axes(ax, _y_axis_label(channel_dir.name))
+    style_axes(ax, _y_axis_label(channel_key))
     fig.suptitle(channel_name, fontsize=TITLE_FONT_SIZE, x=0.6, y=0.96)
     fig.tight_layout(rect=(0.055, 0.025, 1, 0.985), pad=0.2)
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    output_path = output_dir / f"hbond_number_{channel_dir.name}_timeseries.png"
+    output_path = output_dir / f"hbond_number_{channel_key}_timeseries.png"
     fig.savefig(output_path, dpi=300)
     plt.close(fig)
     return output_path
@@ -120,14 +125,14 @@ def main() -> None:
     results_root = Path("results")
 
     for channel in TARGET_CHANNELS:
-        channel_dir = src_root / channel
+        channel_dir = channel_root(src_root, channel)
         hbond_dir = channel_dir / "hbonds"
         if not hbond_dir.exists():
             print(f"Skipping {channel}: no hbonds directory")
             continue
 
         try:
-            output_path = plot_channel(channel_dir, results_root / channel / "graphs")
+            output_path = plot_channel(channel_dir, condition_results_root(results_root, channel) / "graphs")
             print(f"Generated H-bond number plot: {output_path}")
         except (FileNotFoundError, ValueError) as exc:
             print(f"Skipping {channel}: {exc}")

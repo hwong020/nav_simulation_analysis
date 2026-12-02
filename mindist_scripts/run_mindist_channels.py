@@ -13,6 +13,8 @@ except ImportError:  # Allows running via "Run" in VS Code (direct script execut
         sys.path.insert(0, str(repo_root))
     from mindist_scripts.mindist_analysis_core import MindistScenario, run_scenario
 
+from nav1_condition_paths import channel_root, results_root
+
 
 def main() -> None:
     """Run mindist analysis for selected channels and scenarios.
@@ -37,15 +39,21 @@ def main() -> None:
     trials = [1, 2, 3, 4, 5]
 
     for channel in channels:
-        base_path = Path("src") / channel
-        output_dir = Path("results") / channel / "graphs"
+        base_path = channel_root(Path("src"), channel)
+        output_dir = results_root(Path("results"), channel) / "graphs"
 
         # Scenario name -> input directory mapping.
-        scenarios = {
-            "single_efield": base_path / "single_lig_mindist_efield",
-            "single_no_efield": base_path / "single_lig_mindist_no_efield",
-            "multiple": base_path / "multiple_lig_mindist",
-        }
+        if channel == "nav1-1":
+            scenarios = {
+                "single": base_path / "single_lig_mindist",
+                "multiple": base_path / "multiple_lig_mindist",
+            }
+        else:
+            scenarios = {
+                "single_efield": base_path / "single_lig_mindist_efield",
+                "single_no_efield": base_path / "single_lig_mindist_no_efield",
+                "multiple": base_path / "multiple_lig_mindist",
+            }
         if not any(path.is_dir() for name, path in scenarios.items() if name.startswith("single_")):
             legacy_single = base_path / "single_lig_mindist"
             if legacy_single.is_dir():

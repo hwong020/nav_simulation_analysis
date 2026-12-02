@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from nav1_condition_paths import channel_root, results_root
 
 
 FIGURE_SIZE = (5.75, 4.45)
@@ -138,6 +142,8 @@ def plot_channel(channel_dir: Path, rmsd_dir: Path, condition: str, output_dir: 
     ax.set_box_aspect(1)
     all_series: list[np.ndarray] = []
     all_times: list[np.ndarray] = []
+    channel_key = "nav1-1" if channel_dir.name == "efield_both" else channel_dir.name
+    channel_name = channel_key.replace("nav1-", "Nav1.")
 
     for idx, path in enumerate(trial_paths):
         time_ns, rmsd_angstrom = load_xvg(path)
@@ -149,8 +155,6 @@ def plot_channel(channel_dir: Path, rmsd_dir: Path, condition: str, output_dir: 
 
         all_series.append(rmsd_angstrom)
         all_times.append(time_ns)
-
-    channel_name = channel_dir.name.replace("nav1-", "Nav1.")
 
     ax.set_xlim(0, 1000)
     ax.set_xticks([0, 250, 500, 750, 1000])
@@ -167,34 +171,34 @@ def plot_channel(channel_dir: Path, rmsd_dir: Path, condition: str, output_dir: 
     )
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_dir / f"rmsd_{channel_dir.name}_{condition}_running_avg.png", dpi=300)
+    condition_suffix = f"_{condition}" if condition else ""
+    fig.savefig(output_dir / f"rmsd_{channel_key}{condition_suffix}_running_avg.png", dpi=300)
     plt.close(fig)
 
 
 def main() -> None:
     """Run RMSD plotting for channels that contain RMSD data."""
     src_root = Path("src")
-    results_root = Path("results")
+    results_base = Path("results")
 
-    for channel_dir in sorted(src_root.glob("nav1-*")):
-        rmsd_dirs = [
-            (condition, channel_dir / f"rmsd_{condition}")
-            for condition in ("efield", "no_efield")
-        ]
-        if not any(path.is_dir() for _, path in rmsd_dirs):
-            rmsd_dir = channel_dir / "rmsd"
-            rmsd_dirs = [("", rmsd_dir)] if rmsd_dir.is_dir() else []
+    for channel_path in sorted(src_root.glob("nav1-*")):
+        channel_dir = channel_root(src_root, channel_path.name)
+        output_dir = results_root(results_base, channel_path.name) / "graphs"
+        if channel_path.name == "nav1-1":
+            rmsd_dirs = [("efield_both", channel_dir / "rmsd")]
+        else:
+            rmsd_dirs = [("", channel_dir / "rmsd")] if (channel_dir / "rmsd").is_dir() else []
 
         for condition, rmsd_dir in rmsd_dirs:
             try:
-                plot_channel(channel_dir, rmsd_dir, condition, results_root / channel_dir.name / "graphs")
+                plot_channel(channel_dir, rmsd_dir, condition, output_dir)
                 label = f" ({condition})" if condition else ""
-                print(f"Generated RMSD plot for {channel_dir.name}{label}")
+                print(f"Generated RMSD plot for {channel_path.name}{label}")
             except (FileNotFoundError, ValueError) as exc:
                 label = f" ({condition})" if condition else ""
-                print(f"Skipping {channel_dir.name}{label}: {exc}")
+                print(f"Skipping {channel_path.name}{label}: {exc}")
         if not rmsd_dirs:
-            print(f"Skipping {channel_dir.name}: no RMSD data directory")
+            print(f"Skipping {channel_path.name}: no RMSD data directory")
 
 
 if __name__ == "__main__":
