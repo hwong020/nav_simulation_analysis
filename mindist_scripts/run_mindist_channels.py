@@ -42,9 +42,14 @@ def main() -> None:
 
         # Scenario name -> input directory mapping.
         scenarios = {
-            "single": base_path / "single_lig_mindist",
+            "single_efield": base_path / "single_lig_mindist_efield",
+            "single_no_efield": base_path / "single_lig_mindist_no_efield",
             "multiple": base_path / "multiple_lig_mindist",
         }
+        if not any(path.is_dir() for name, path in scenarios.items() if name.startswith("single_")):
+            legacy_single = base_path / "single_lig_mindist"
+            if legacy_single.is_dir():
+                scenarios["single"] = legacy_single
 
         for scenario_name, scenario_path in scenarios.items():
             if not scenario_path.exists():

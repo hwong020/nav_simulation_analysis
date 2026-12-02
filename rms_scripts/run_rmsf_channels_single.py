@@ -270,9 +270,9 @@ def set_domain_boundary_ticks(ax: plt.Axes, channel_key: str, segments: list[dic
         placed.append(bbox)
 
 
-def plot_channel(channel_dir: Path, output_dir: Path) -> None:
-    """Create discrete top-8 RMSF plot (trial points + mean±SD) for one channel."""
-    residues, trial_values = collect_trials(channel_dir / "rmsf_single_lig")
+def plot_channel(channel_dir: Path, rmsf_dir: Path, condition: str, output_dir: Path) -> None:
+    """Create discrete top-8 RMSF plot for one channel and condition."""
+    residues, trial_values = collect_trials(rmsf_dir)
     channel_name = channel_dir.name.replace("nav1-", "Nav1.")
     top_res = TOP8_CONTACT_RESIDUES.get(channel_dir.name)
     if not top_res:
@@ -331,12 +331,12 @@ def plot_channel(channel_dir: Path, output_dir: Path) -> None:
     )
 
     style_axes(ax)
-    ax.set_title(f"{channel_name} (Bound)", fontsize=TITLE_FONT_SIZE, pad=10)
+    ax.set_title(f"{channel_name} (Bound, {condition.replace('_', ' ')})", fontsize=TITLE_FONT_SIZE, pad=10)
     fig.tight_layout(rect=(0.005, 0.1, 0.84, 0.965), pad=0.05)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(
-        output_dir / f"rmsf_{channel_dir.name}_mean_sd.png",
+        output_dir / f"rmsf_{channel_dir.name}_{condition}_mean_sd.png",
         dpi=300,
         bbox_inches="tight",
         pad_inches=0.01,
@@ -350,16 +350,18 @@ def main() -> None:
     results_root = Path("results")
 
     for channel_dir in sorted(src_root.glob("nav1-*")):
-        rmsf_dir = channel_dir / "rmsf_single_lig"
-        if not rmsf_dir.exists():
-            print(f"Skipping {channel_dir.name}: no rmsf_single_lig directory")
-            continue
-
-        try:
-            plot_channel(channel_dir, results_root / channel_dir.name / "graphs")
-            print(f"Generated RMSF plot for {channel_dir.name}")
-        except (FileNotFoundError, ValueError) as exc:
-            print(f"Skipping {channel_dir.name}: {exc}")
+        rmsf_dirs = [(condition, channel_dir / f"rmsf_single_lig_{condition}") for condition in ("efield", "no_efield")]
+        if not any(path.is_dir() for _, path in rmsf_dirs):
+            legacy_dir = channel_dir / "rmsf_single_lig"
+            rmsf_dirs = [("legacy", legacy_dir)] if legacy_dir.is_dir() else []
+        for condition, rmsf_dir in rmsf_dirs:
+            try:
+                plot_channel(channel_dir, rmsf_dir, condition, results_root / channel_dir.name / "graphs")
+                print(f"Generated {condition} RMSF plot for {channel_dir.name}")
+            except (FileNotFoundError, ValueError) as exc:
+                print(f"Skipping {channel_dir.name} ({condition}): {exc}")
+        if not rmsf_dirs:
+            print(f"Skipping {channel_dir.name}: no single-ligand RMSF data directory")
 
 
 if __name__ == "__main__":

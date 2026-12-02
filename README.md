@@ -185,12 +185,14 @@ python rms_scripts/run_rmsd_channels.py
 Typical output:
 
 ```text
-results/<channel>/graphs/rmsd_<channel>_running_avg.png
+results/<channel>/graphs/rmsd_<channel>_<condition>_running_avg.png
 ```
+
+`<condition>` is `efield` or `no_efield` when those separate input folders exist. When a channel only has the standard `rmsd/` folder, its plot is named `rmsd_<channel>_running_avg.png`.
 
 ### RMSF plots
 
-Creates RMSF plots for selected top-contact residues. The combined script compares flooding and single-ligand conditions where both are available.
+Creates RMSF plots for selected top-contact residues. RMSD and single-ligand RMSF runners produce separate outputs for e-field and no-e-field data when those folders exist. The combined RMSF script compares each single-ligand condition against the available multiple-ligand (flooding) data. Legacy unsuffixed folders remain supported.
 
 ```bash
 python rms_scripts/run_rmsf_channels_combined.py

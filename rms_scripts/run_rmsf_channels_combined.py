@@ -138,14 +138,14 @@ def mean_and_std_for_residues(
     return means, stds
 
 
-def plot_channel(channel_dir: Path, output_dir: Path) -> None:
-    """Create one grouped Flooding vs Single Ligand RMSF bar chart for a channel."""
+def plot_channel(channel_dir: Path, single_ligand_dir: Path, condition: str, output_dir: Path) -> None:
+    """Create one grouped Flooding vs Single Ligand RMSF chart per condition."""
     include_flooding = channel_dir.name not in CHANNELS_WITHOUT_FLOODING
     flooding_residues = None
     flooding_trial_values = None
     if include_flooding:
         flooding_residues, flooding_trial_values = collect_trials(channel_dir / "rmsf_multiple_lig")
-    single_ligand_residues, single_ligand_trial_values = collect_trials(channel_dir / "rmsf_single_lig")
+    single_ligand_residues, single_ligand_trial_values = collect_trials(single_ligand_dir)
 
     if include_flooding and not np.array_equal(flooding_residues, single_ligand_residues):
         raise ValueError(f"Residue axis mismatch between flooding/single ligand RMSF data for {channel_dir.name}")
@@ -218,6 +218,7 @@ def plot_channel(channel_dir: Path, output_dir: Path) -> None:
 
     channel_name = channel_dir.name.replace("nav1-", "Nav1.")
     title_suffix = "Flooding (First 500 ns) vs Single Ligand" if include_flooding else "Single Ligand"
+    title_suffix += f" ({condition.replace('_', ' ')})"
     ax.set_title(f"{channel_name}: {title_suffix}", fontsize=TITLE_FONT_SIZE, pad=10)
     ax.legend(
         loc="upper right",
@@ -231,7 +232,7 @@ def plot_channel(channel_dir: Path, output_dir: Path) -> None:
 
     output_dir.mkdir(parents=True, exist_ok=True)
     fig.savefig(
-        output_dir / f"rmsf_{channel_dir.name}_flooding_vs_single_ligand_bar_mean_sd.png",
+        output_dir / f"rmsf_{channel_dir.name}_{condition}_flooding_vs_single_ligand_bar_mean_sd.png",
         dpi=300,
         bbox_inches="tight",
         pad_inches=0.01,
@@ -249,18 +250,23 @@ def main() -> None:
         if not channel_dir.exists():
             print(f"Skipping {channel_key}: no channel directory")
             continue
-        if channel_key not in CHANNELS_WITHOUT_FLOODING and not (channel_dir / "rmsf_multiple_lig").exists():
-            print(f"Skipping {channel_key}: no rmsf_multiple_lig directory")
-            continue
-        if not (channel_dir / "rmsf_single_lig").exists():
-            print(f"Skipping {channel_key}: no rmsf_single_lig directory")
+        single_dirs = [(condition, channel_dir / f"rmsf_single_lig_{condition}") for condition in ("efield", "no_efield")]
+        if not any(path.is_dir() for _, path in single_dirs):
+            legacy_dir = channel_dir / "rmsf_single_lig"
+            single_dirs = [("legacy", legacy_dir)] if legacy_dir.is_dir() else []
+        if not single_dirs:
+            print(f"Skipping {channel_key}: no single-ligand RMSF data directory")
             continue
 
-        try:
-            plot_channel(channel_dir, results_root / channel_key / "graphs")
-            print(f"Generated combined RMSF bar plot for {channel_key}")
-        except (FileNotFoundError, ValueError) as exc:
-            print(f"Skipping {channel_key}: {exc}")
+        for condition, single_ligand_dir in single_dirs:
+            if channel_key not in CHANNELS_WITHOUT_FLOODING and not (channel_dir / "rmsf_multiple_lig").exists():
+                print(f"Skipping {channel_key} ({condition}): no rmsf_multiple_lig directory")
+                continue
+            try:
+                plot_channel(channel_dir, single_ligand_dir, condition, results_root / channel_key / "graphs")
+                print(f"Generated combined {condition} RMSF bar plot for {channel_key}")
+            except (FileNotFoundError, ValueError) as exc:
+                print(f"Skipping {channel_key} ({condition}): {exc}")
 
 
 if __name__ == "__main__":

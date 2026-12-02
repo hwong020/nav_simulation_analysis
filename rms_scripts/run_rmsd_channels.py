@@ -128,9 +128,8 @@ def style_axes(ax: plt.Axes) -> None:
     ax.minorticks_on()
 
 
-def plot_channel(channel_dir: Path, output_dir: Path) -> None:
-    """Plot raw RMSD traces and running averages for one channel."""
-    rmsd_dir = channel_dir / "rmsd"
+def plot_channel(channel_dir: Path, rmsd_dir: Path, condition: str, output_dir: Path) -> None:
+    """Plot raw RMSD traces and running averages for one channel and condition."""
     trial_paths = sorted(rmsd_dir.glob("rmsd_lig_*.xvg"))
     if not trial_paths:
         raise FileNotFoundError(f"No RMSD files found in {rmsd_dir}")
@@ -159,7 +158,7 @@ def plot_channel(channel_dir: Path, output_dir: Path) -> None:
     ax.set_ylim(0, RMSD_Y_MAX)
     ax.set_yticks(RMSD_Y_TICKS)
     style_axes(ax)
-    add_centered_plot_title(fig, channel_name)
+    add_centered_plot_title(fig, f"{channel_name} ({condition.replace('_', ' ')})")
     fig.subplots_adjust(
         left=PLOT_LEFT_INCHES / FIGURE_SIZE[0],
         bottom=PLOT_BOTTOM_INCHES / FIGURE_SIZE[1],
@@ -168,7 +167,7 @@ def plot_channel(channel_dir: Path, output_dir: Path) -> None:
     )
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    fig.savefig(output_dir / f"rmsd_{channel_dir.name}_running_avg.png", dpi=300)
+    fig.savefig(output_dir / f"rmsd_{channel_dir.name}_{condition}_running_avg.png", dpi=300)
     plt.close(fig)
 
 
@@ -178,16 +177,24 @@ def main() -> None:
     results_root = Path("results")
 
     for channel_dir in sorted(src_root.glob("nav1-*")):
-        rmsd_dir = channel_dir / "rmsd"
-        if not rmsd_dir.exists():
-            print(f"Skipping {channel_dir.name}: no rmsd directory")
-            continue
+        rmsd_dirs = [
+            (condition, channel_dir / f"rmsd_{condition}")
+            for condition in ("efield", "no_efield")
+        ]
+        if not any(path.is_dir() for _, path in rmsd_dirs):
+            rmsd_dir = channel_dir / "rmsd"
+            rmsd_dirs = [("", rmsd_dir)] if rmsd_dir.is_dir() else []
 
-        try:
-            plot_channel(channel_dir, results_root / channel_dir.name / "graphs")
-            print(f"Generated RMSD plot for {channel_dir.name}")
-        except (FileNotFoundError, ValueError) as exc:
-            print(f"Skipping {channel_dir.name}: {exc}")
+        for condition, rmsd_dir in rmsd_dirs:
+            try:
+                plot_channel(channel_dir, rmsd_dir, condition, results_root / channel_dir.name / "graphs")
+                label = f" ({condition})" if condition else ""
+                print(f"Generated RMSD plot for {channel_dir.name}{label}")
+            except (FileNotFoundError, ValueError) as exc:
+                label = f" ({condition})" if condition else ""
+                print(f"Skipping {channel_dir.name}{label}: {exc}")
+        if not rmsd_dirs:
+            print(f"Skipping {channel_dir.name}: no RMSD data directory")
 
 
 if __name__ == "__main__":
